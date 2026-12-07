@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
+import { SEED_PROMPTS } from '../src/seed.mjs'
 
 const home = mkdtempSync(join(tmpdir(), 'prompt-menu-host-'))
 const previousHome = process.env.DSH_HOME
@@ -69,7 +70,7 @@ test('路由把写完的列表读回来，文件落在 $DSH_HOME/prompt-menu/pro
   assert.match(readFileSync(payload.file, 'utf8'), /title: 审查/)
 })
 
-test('全新 home（没有文件也没有旧配置）首次启动写入 8 条示例', async () => {
+test('全新 home（没有文件也没有旧配置）首次启动写入示例库', async () => {
   const freshHome = mkdtempSync(join(tmpdir(), 'prompt-menu-host-seed-'))
   const savedHome = process.env.DSH_HOME
   process.env.DSH_HOME = freshHome
@@ -78,9 +79,9 @@ test('全新 home（没有文件也没有旧配置）首次启动写入 8 条示
     const res = await call(registered[0])
     const payload = JSON.parse(res.body)
     assert.equal(payload.source, 'file')
-    assert.equal(payload.prompts.length, 8)
-    assert.equal(payload.prompts[0].title, '基于实际证据')
-    assert.match(readFileSync(join(freshHome, 'prompt-menu', 'prompts.yml'), 'utf8'), /基于实际证据/)
+    assert.equal(payload.prompts.length, SEED_PROMPTS.length)
+    assert.equal(payload.prompts[0].title, 'handoff读取')
+    assert.match(readFileSync(join(freshHome, 'prompt-menu', 'prompts.yml'), 'utf8'), /handoff读取/)
   } finally {
     process.env.DSH_HOME = savedHome
     rmSync(freshHome, { recursive: true, force: true })

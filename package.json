@@ -1,6 +1,6 @@
 {
   "name": "dsh-local-prompt-menu",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "description": "给 DeepSeek Harness 输入框加一个可搜索的常备提示词库：工具条按钮 + 浮层插入到光标处，提示词存在 $DSH_HOME/prompt-menu/prompts.yml，设置页里编辑",

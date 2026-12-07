@@ -23,10 +23,12 @@ test('生成的 seed-data.mjs 与 examples/prompts.yml 一致', () => {
   assert.equal(committed, generated, '改了 examples/prompts.yml 之后要重跑 node scripts/build-seed.mjs')
 })
 
-test('示例库是 8 条合法提示词', () => {
-  assert.equal(SEED_PROMPTS.length, 8)
+test('示例库与 examples/prompts.yml 条数一致，且每条都合法', () => {
+  const examples = parsePrompts(readFileSync(EXAMPLES, 'utf8'))
+  assert.equal(SEED_PROMPTS.length, examples.length)
+  assert.ok(SEED_PROMPTS.length > 0)
   assert.doesNotThrow(() => normalizePrompts(SEED_PROMPTS))
-  assert.equal(SEED_PROMPTS[0].title, '基于实际证据')
+  assert.equal(SEED_PROMPTS[0].title, 'handoff读取')
 })
 
 test('seedPromptsFile 写出可直接读回的提示词文件', () => {
@@ -42,6 +44,6 @@ test('seedPromptsFile 记录一条日志，说明写入了多少条', () => {
   const logged = []
   seedPromptsFile(h.file, message => { logged.push(message) })
   assert.equal(logged.length, 1)
-  assert.match(logged[0], /seeded 8 example prompts/)
+  assert.match(logged[0], new RegExp(`seeded ${String(SEED_PROMPTS.length)} example prompts`))
   h.cleanup()
 })
