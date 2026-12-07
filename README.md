@@ -26,6 +26,7 @@
 | 搜索 | 标题与内容一起匹配，不区分大小写；`↑` `↓` 在结果间移动，回车选中当前聚焦项（没有聚焦项时选第一条） |
 | 设置 → 提示词菜单 | 增删改提示词：标题 + 内容，可随时保存；内容为空的行不写入。下面同时显示数据文件路径 |
 | 空库 / 无匹配 | 浮层里直接提示「到设置里添加」或「没有匹配的提示词」，不弹错误 |
+| 全新安装 | 首次启动把 8 条示例写入数据文件，菜单开箱即有内容，之后可改可删 |
 
 标题只影响菜单里显示的名字；标题留空时显示内容的首行（截断到 48 字）。
 
@@ -49,7 +50,7 @@
     把下面的内容翻译成中文，保留原有格式。
 ```
 
-仓库里带了一份[示例提示词库](examples/prompts.yml)（8 条：证据、需求澄清、流程核对、重构审计等）。整份复制过去会覆盖现有列表；只想加几条就把条目追加到自己的文件里。示例只是参考，插件首次启动不会自动写入任何提示词。
+仓库里带了一份[示例提示词库](examples/prompts.yml)（8 条：证据、需求澄清、流程核对、重构审计等），它也是全新安装时写入的初始内容：文件不存在、且没有旧 `config.prompts` 时，首次启动会把它们写成普通条目——可以改、可以删，不是只读覆盖层。已有文件不会被改动；把文件删掉后重启会重新写入示例，想要空库就把文件内容写成 `[]`。只想要其中几条时，把条目追加到自己的文件里即可。
 
 文件不存在时列表为空；写入（保存）会原子替换整个文件。宿主半区只在内存里缓存这份列表（按文件 mtime/size 判断是否过期），没有别的持久化。
 
@@ -67,6 +68,9 @@
 |---|---|
 | `index.mjs` | 宿主半区入口：解析数据目录、创建 store、注册插件路由 |
 | `src/store.mjs` | 提示词文件的读写：校验、YAML 往返、原子写、按 mtime/size 缓存、旧 Config 回退 |
+| `src/seed.mjs` | 全新安装时把示例库写进数据文件 |
+| `src/seed-data.mjs` | 由 `scripts/build-seed.mjs` 从 `examples/prompts.yml` 生成，不要手改 |
+| `scripts/build-seed.mjs` | 从 `examples/prompts.yml` 重新生成 `src/seed-data.mjs`（构建时自动跑） |
 | `src/routes.mjs` | 唯一路由 `GET/POST /plugins/prompt-menu/prompts`；每个请求先过 loopback 校验 |
 | `src/guard.mjs` | 路由的信任规则：只接受 loopback Host（与 `dsh-soul-presets` 同一套规则，各自保留） |
 | `src/contract.mjs` | 宿主与浏览器半区共用的路由路径 |
@@ -74,8 +78,8 @@
 | `src/client.js` | 浏览器半区：工具条按钮、搜索浮层、设置页编辑器、样式 |
 | `src/settings.mjs` | schemastery 配置：只剩旧 `prompts` 回退字段 |
 | `lib/` | 预构建产物，profile 实际加载的就是这两个文件 |
-| `examples/prompts.yml` | 示例提示词库，复制或追加到自己的 `prompts.yml` |
-| `test/` | 产物冒烟（`smoke.mjs`）、store / 路由 / 客户端 store / 宿主半区的单元与集成测试 |
+| `examples/prompts.yml` | 示例提示词库，也是全新安装写入的初始内容 |
+| `test/` | 产物冒烟（`smoke.mjs`）、store / 路由 / 客户端 store / 示例库 / 宿主半区的单元与集成测试 |
 | `cordis.patch.yml` | bundle 自带的补丁：把 `id: local-prompt-menu` 插进 profile 配置树 |
 | `tsdown.config.mjs` | 双 pass 构建配置（host ESM + client CJS factory） |
 

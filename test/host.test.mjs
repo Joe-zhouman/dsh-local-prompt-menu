@@ -69,6 +69,24 @@ test('路由把写完的列表读回来，文件落在 $DSH_HOME/prompt-menu/pro
   assert.match(readFileSync(payload.file, 'utf8'), /title: 审查/)
 })
 
+test('全新 home（没有文件也没有旧配置）首次启动写入 8 条示例', async () => {
+  const freshHome = mkdtempSync(join(tmpdir(), 'prompt-menu-host-seed-'))
+  const savedHome = process.env.DSH_HOME
+  process.env.DSH_HOME = freshHome
+  try {
+    const { registered } = applyHost()
+    const res = await call(registered[0])
+    const payload = JSON.parse(res.body)
+    assert.equal(payload.source, 'file')
+    assert.equal(payload.prompts.length, 8)
+    assert.equal(payload.prompts[0].title, '基于实际证据')
+    assert.match(readFileSync(join(freshHome, 'prompt-menu', 'prompts.yml'), 'utf8'), /基于实际证据/)
+  } finally {
+    process.env.DSH_HOME = savedHome
+    rmSync(freshHome, { recursive: true, force: true })
+  }
+})
+
 test('旧 Config 列表在文件不存在时可见，保存后文件接管', async () => {
   const freshHome = mkdtempSync(join(tmpdir(), 'prompt-menu-host-legacy-'))
   const savedHome = process.env.DSH_HOME

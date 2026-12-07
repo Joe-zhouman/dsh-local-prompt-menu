@@ -154,6 +154,20 @@ function writeFileAtomic(path, text) {
 }
 
 /**
+ * Validate a prompt list and replace a file with it atomically.
+ * @param file - the destination file.
+ * @param rows - the candidate list.
+ * @returns the normalized list as written.
+ * @throws {PromptListError} when the list is unusable.
+ */
+export function writePromptsFile(file, rows) {
+  const normalized = normalizePrompts(rows)
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileAtomic(file, serializePrompts(normalized))
+  return normalized
+}
+
+/**
  * Create the store every reader and the route share: the list as a cached
  * snapshot, rebuilt whenever the file's mtime or size moves so an edit made in
  * an editor outside dsh is picked up by the next read.
@@ -221,9 +235,7 @@ export function createPromptStore(file, { legacy = [], log = () => {} } = {}) {
      * @throws {PromptListError} when the list is unusable.
      */
     save(rows) {
-      const normalized = normalizePrompts(rows)
-      mkdirSync(dirname(file), { recursive: true })
-      writeFileAtomic(file, serializePrompts(normalized))
+      const normalized = writePromptsFile(file, rows)
       cache = { signature: signature(), rows: normalized, source: 'file' }
       return normalized
     },

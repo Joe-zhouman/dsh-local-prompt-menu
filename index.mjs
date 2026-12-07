@@ -11,8 +11,10 @@
  * and one path keeps both the route and a hand edit looking at the same place.
  * @module dsh-local-prompt-menu
  */
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { createRoutes } from './src/routes.mjs'
+import { seedPromptsFile } from './src/seed.mjs'
 import { PromptMenuSettings } from './src/settings.mjs'
 import { createPromptStore, PROMPTS_FILE, resolvePromptRoot } from './src/store.mjs'
 
@@ -36,6 +38,17 @@ export const inject = ['webServer']
 export function apply(ctx, config) {
   const file = join(resolvePromptRoot(), PROMPTS_FILE)
   const log = message => { ctx.logger.warn(message) }
+  // A fresh installation (no file, no pre-0.2 prompts) starts with the example
+  // library instead of an empty menu. An existing file is never touched, and an
+  // installation that still carries the legacy Config keeps its own prompts
+  // rather than being overwritten by the examples.
+  if (config.prompts.length === 0 && !existsSync(file)) {
+    try {
+      seedPromptsFile(file, log)
+    } catch (error) {
+      log(`prompt-menu: seeding examples failed: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
   const store = createPromptStore(file, { legacy: config.prompts, log })
   for (const route of createRoutes({ store, log })) {
     ctx.effect(

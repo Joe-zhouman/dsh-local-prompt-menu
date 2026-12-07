@@ -1,6 +1,6 @@
 {
   "name": "dsh-local-prompt-menu",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "给 DeepSeek Harness 输入框加一个可搜索的常备提示词库：工具条按钮 + 浮层插入到光标处，提示词存在 $DSH_HOME/prompt-menu/prompts.yml，设置页里编辑",
@@ -47,7 +47,7 @@
     "@deepseek-ai/schemastery": "link:../../vendor/schemastery"
   },
   "scripts": {
-    "build": "node ../../node_modules/tsdown/dist/run.mjs --config tsdown.config.mjs --config-loader native",
+    "build": "node scripts/build-seed.mjs && node ../../node_modules/tsdown/dist/run.mjs --config tsdown.config.mjs --config-loader native",
     "test": "node test/smoke.mjs && node --test test/*.test.mjs"
   }
 }
