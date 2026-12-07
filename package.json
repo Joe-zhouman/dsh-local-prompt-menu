@@ -1,0 +1,47 @@
+{
+  "name": "dsh-local-prompt-menu",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "给 DeepSeek Harness 输入框加一个可搜索的常备提示词库：工具条按钮 + 浮层插入到光标处，提示词在设置页里编辑",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "prompt-library",
+    "prompt-snippets"
+  ],
+  "author": "Joe-zhouman",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Joe-zhouman/dsh-local-prompt-menu.git"
+  },
+  "homepage": "https://github.com/Joe-zhouman/dsh-local-prompt-menu#readme",
+  "bugs": {
+    "url": "https://github.com/Joe-zhouman/dsh-local-prompt-menu/issues"
+  },
+  "main": "./lib/index.js",
+  "exports": {
+    ".": { "default": "./lib/index.js" },
+    "./client": { "default": "./lib/client.js" }
+  },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": { "platform": "web" }
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "README.md",
+    "INSTALL.md",
+    "LICENSE"
+  ],
+  "devDependencies": {
+    "@deepseek-ai/schemastery": "link:../../vendor/schemastery"
+  },
+  "scripts": {
+    "build": "node ../../node_modules/tsdown/dist/run.mjs --config tsdown.config.mjs --config-loader native",
+    "test": "node test/smoke.mjs"
+  }
+}

@@ -1,0 +1,3 @@
+- insert:
+    - id: local-prompt-menu
+      name: dsh-local-prompt-menu
