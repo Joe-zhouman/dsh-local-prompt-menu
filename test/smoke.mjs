@@ -31,9 +31,10 @@ const react = {
   createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }),
   useSyncExternalStore: (subscribe, getSnapshot) => getSnapshot(),
   useCallback: callback => callback,
-  useState: initial => [initial, () => {}],
+  useMemo: factory => factory(),
+  useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}],
   useEffect: () => {},
-  useRef: () => ({ current: null }),
+  useRef: initial => ({ current: initial ?? null }),
 }
 const primitives = { Button: 'button', Input: 'input', MenuItemButton: 'row', MenuSurface: 'surface' }
 const requested = []
@@ -46,12 +47,17 @@ const exported = registration.factory((specifier) => {
 })
 assert.deepEqual(exported.inject, ['slots', 'locale'])
 
-// The browser half now fetches the list instead of reading a config form.
+// The browser half now fetches the categorized library instead of reading a config form.
 const originalFetch = globalThis.fetch
 globalThis.fetch = async () => ({
   ok: true,
   status: 200,
-  json: async () => ({ prompts: [{ title: '审查', text: '请审查这段代码' }], file: 'prompts.yml', source: 'file' }),
+  json: async () => ({
+    categories: ['审查'],
+    prompts: [{ title: '审查', category: '审查', text: '请审查这段代码' }],
+    file: 'prompts.yml',
+    source: 'file',
+  }),
 })
 const registrations = []
 exported.apply({

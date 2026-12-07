@@ -1,5 +1,5 @@
 /**
- * The prompt route: loopback guard, read, replace, and input rejection.
+ * The prompt route: loopback guard, read, replace (with categories), and input rejection.
  */
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -46,26 +46,41 @@ test('路由是 exact 且路径正确', () => {
   h.cleanup()
 })
 
-test('GET 返回提示词、文件路径与来源', async () => {
+test('GET 返回提示词、分类、文件路径与来源', async () => {
   const h = harness()
-  await h.call({ method: 'POST', body: JSON.stringify({ prompts: [{ title: '审查', text: '请审查' }] }) })
+  await h.call({
+    method: 'POST',
+    body: JSON.stringify({
+      categories: ['质量', '日常'],
+      prompts: [{ title: '审查', category: '质量', text: '请审查' }],
+    }),
+  })
   const res = await h.call()
   assert.equal(res.statusCode, 200)
   const payload = JSON.parse(res.body)
-  assert.deepEqual(payload.prompts, [{ title: '审查', text: '请审查' }])
+  assert.deepEqual(payload.prompts, [{ title: '审查', category: '质量', text: '请审查' }])
+  assert.deepEqual(payload.categories, ['质量', '日常'])
   assert.equal(payload.source, 'file')
   assert.match(payload.file, /prompts\.yml$/)
   h.cleanup()
 })
 
-test('POST 整表替换，删除与新增一次生效', async () => {
+test('POST 整表替换，分类、排序、删除与新增一次生效', async () => {
   const h = harness()
   await h.call({ method: 'POST', body: JSON.stringify({ prompts: [{ title: 'a', text: 'a' }, { title: 'b', text: 'b' }] }) })
-  const res = await h.call({ method: 'POST', body: JSON.stringify({ prompts: [{ title: 'b', text: 'b2' }] }) })
+  const res = await h.call({
+    method: 'POST',
+    body: JSON.stringify({
+      categories: ['分组1'],
+      prompts: [{ title: 'b', category: '分组1', text: 'b2' }],
+    }),
+  })
   assert.equal(res.statusCode, 200)
-  assert.deepEqual(JSON.parse(res.body).prompts, [{ title: 'b', text: 'b2' }])
+  assert.deepEqual(JSON.parse(res.body).prompts, [{ title: 'b', category: '分组1', text: 'b2' }])
+  assert.deepEqual(JSON.parse(res.body).categories, ['分组1'])
   const read = JSON.parse((await h.call()).body)
-  assert.deepEqual(read.prompts, [{ title: 'b', text: 'b2' }])
+  assert.deepEqual(read.prompts, [{ title: 'b', category: '分组1', text: 'b2' }])
+  assert.deepEqual(read.categories, ['分组1'])
   h.cleanup()
 })
 
@@ -115,6 +130,7 @@ test('校验失败是 400，存储失败是 500 且记日志', async () => {
   const failing = {
     file: 'x',
     rows: () => [],
+    categories: () => [],
     source: () => 'file',
     save: () => { throw new Error('disk on fire') },
   }

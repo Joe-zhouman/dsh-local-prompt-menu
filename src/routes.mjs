@@ -1,5 +1,5 @@
 /**
- * The plugin's single same-origin route: read the prompt list, or replace it.
+ * The plugin's single same-origin route: read the prompt library, or replace it.
  *
  * One path carries both methods because `webServer` throws on a duplicate
  * (kind, path) registration and a throw there kills the host fiber. Every
@@ -75,7 +75,8 @@ export function createRoutes({ store, log }) {
       path: PROMPTS_ROUTE,
       handler: guarded(async (req, res) => {
         if (req.method === 'GET') {
-          send(res, 200, { prompts: store.rows(), source: store.source(), file: store.file })
+          const categories = typeof store.categories === 'function' ? store.categories() : []
+          send(res, 200, { prompts: store.rows(), categories, source: store.source(), file: store.file })
           return
         }
         if (req.method !== 'POST') {
@@ -100,9 +101,17 @@ export function createRoutes({ store, log }) {
           send(res, 400, { error: 'body must be an object carrying prompts' })
           return
         }
+        if (!Array.isArray(parsed.prompts)) {
+          send(res, 400, { error: 'prompts must be an array' })
+          return
+        }
         try {
-          const prompts = store.save(parsed.prompts)
-          send(res, 200, { prompts, source: 'file', file: store.file })
+          const saved = store.save({ prompts: parsed.prompts, categories: parsed.categories })
+          const prompts = Array.isArray(saved) ? saved : saved.prompts
+          const categories = Array.isArray(saved)
+            ? (typeof store.categories === 'function' ? store.categories() : [])
+            : saved.categories
+          send(res, 200, { prompts, categories, source: 'file', file: store.file })
         } catch (error) {
           // A rejected list is the caller's input; anything else is the
           // plugin's own storage failure and is logged with its cause.
