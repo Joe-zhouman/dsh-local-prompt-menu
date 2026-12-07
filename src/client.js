@@ -152,8 +152,21 @@ function createTrigger(ctx, state) {
       void state.refresh()
     }, [inputActions, state])
 
-    // Outside press, Escape, and viewport movement close the popover; it is
-    // anchored to a rect captured at open time, so it must not survive a scroll.
+    /** Re-measure the button so the popover follows it while the page moves. */
+    const reposition = React.useCallback(() => {
+      const button = buttonRef.current
+      if (button === null) return
+      const box = button.getBoundingClientRect()
+      setAnchor(current => (
+        current !== null && current.left === box.left && current.top === box.top
+          ? current
+          : { left: box.left, top: box.top }
+      ))
+    }, [])
+
+    // Outside press, Escape, and a viewport resize close the popover. A scroll
+    // re-anchors it instead: the popover's own list and the conversation under
+    // it are both scroll surfaces, and neither moves the button it hangs on.
     React.useEffect(() => {
       if (!open) return undefined
       const onPointerDown = (event) => {
@@ -169,18 +182,18 @@ function createTrigger(ctx, state) {
         event.stopPropagation()
         close()
       }
-      const onReposition = () => { close() }
+      const onResize = () => { close() }
       document.addEventListener('pointerdown', onPointerDown, true)
       document.addEventListener('keydown', onKeyDown, true)
-      window.addEventListener('resize', onReposition)
-      window.addEventListener('scroll', onReposition, true)
+      window.addEventListener('resize', onResize)
+      window.addEventListener('scroll', reposition, true)
       return () => {
         document.removeEventListener('pointerdown', onPointerDown, true)
         document.removeEventListener('keydown', onKeyDown, true)
-        window.removeEventListener('resize', onReposition)
-        window.removeEventListener('scroll', onReposition, true)
+        window.removeEventListener('resize', onResize)
+        window.removeEventListener('scroll', reposition, true)
       }
-    }, [open, close])
+    }, [open, close, reposition])
 
     React.useEffect(() => {
       if (open) inputRef.current?.focus()
