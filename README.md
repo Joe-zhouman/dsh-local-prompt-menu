@@ -67,7 +67,7 @@
 
 ## 构建（改源码时）
 
-仓库必须放在 dsh 检出内：构建脚本取 `../../node_modules/tsdown`，`devDependencies` 里的 `@deepseek-ai/schemastery` 指向 `../../vendor/schemastery`（这个包只随 dsh 检出分发）。放在 `.local-deploy/` 或 dsh 检出下的任意位置即可。
+仓库必须放在 dsh 检出内：构建脚本取 `../../node_modules/tsdown`，`devDependencies` 里的 `@deepseek-ai/schemastery` 指向 `../../vendor/schemastery`（这个包只随 dsh 检出分发）。放在 dsh 检出下的任意位置即可。
 
 ```sh
 pnpm install          # 只为构建装依赖
