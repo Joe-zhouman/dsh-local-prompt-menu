@@ -49,6 +49,8 @@
     把下面的内容翻译成中文，保留原有格式。
 ```
 
+仓库里带了一份[示例提示词库](examples/prompts.yml)（8 条：证据、需求澄清、流程核对、重构审计等）。整份复制过去会覆盖现有列表；只想加几条就把条目追加到自己的文件里。示例只是参考，插件首次启动不会自动写入任何提示词。
+
 文件不存在时列表为空；写入（保存）会原子替换整个文件。宿主半区只在内存里缓存这份列表（按文件 mtime/size 判断是否过期），没有别的持久化。
 
 ### 从 0.1 升级（提示词原先写在 profile 配置里）
@@ -72,6 +74,7 @@
 | `src/client.js` | 浏览器半区：工具条按钮、搜索浮层、设置页编辑器、样式 |
 | `src/settings.mjs` | schemastery 配置：只剩旧 `prompts` 回退字段 |
 | `lib/` | 预构建产物，profile 实际加载的就是这两个文件 |
+| `examples/prompts.yml` | 示例提示词库，复制或追加到自己的 `prompts.yml` |
 | `test/` | 产物冒烟（`smoke.mjs`）、store / 路由 / 客户端 store / 宿主半区的单元与集成测试 |
 | `cordis.patch.yml` | bundle 自带的补丁：把 `id: local-prompt-menu` 插进 profile 配置树 |
 | `tsdown.config.mjs` | 双 pass 构建配置（host ESM + client CJS factory） |

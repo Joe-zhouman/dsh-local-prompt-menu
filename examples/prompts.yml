@@ -1,0 +1,74 @@
+# 示例提示词库
+#
+# 用法：整份复制到 $DSH_HOME/prompt-menu/prompts.yml 会覆盖你现有的列表；
+# 只想加几条，就把下面的条目追加到自己的文件里（列表顺序就是菜单顺序）。
+# 这些只是示例，插件首次启动不会自动写入任何提示词。
+
+- title: 基于实际证据
+  text: Be empirical. Prove empirically.
+
+- title: 复述一遍
+  text: 在你开始之前，先用简单的大白话复述你认为我的目标和流程是什么，好让我给你反馈并确认。先别急着执行，我们先把流程理顺。
+
+- title: 日常标准写法
+  text: |-
+    我要做的事：【一句话说清目标，别写第一步第二步】。
+    怎么算做完：【写出能直接判断通过或不通过的标准】。
+    注意：【比如：先复现问题再改 / 不要动原来的输出格式】。
+    做完后必须给我看真实运行的结果（实际输出、截图或前后对比），只说“编译通过”或“改好了”不算完。
+
+- title: 深化需求
+  text: |-
+    我想要一个更深入的任务版本，而不是更大的版本。在重写我的提示词之前，先做四件事：
+    1. 说出这个领域的顶级专家在这里会做什么、而我却没问的事；
+    2. 指出他们会从哪份最原始的一手材料入手，而不是已被消化总结过的内容；
+    3. 列出他们会用的具体方法和工具；
+    4. 说出除了你和我之外，还有什么客观证据能证明结果是对的。
+    然后把我的提示词重写成去要这些东西。
+
+- title: 先画图再查反例
+  text: |-
+    先别改代码。先把【这个功能】从头到尾的所有状态流转画成一张流程图给我看，确认没漏掉情况；
+
+    然后专门针对并发、重试和超时场景，找出哪些地方可能会出现【比如：重复通知 / 重复扣款 / 状态卡死】，给出具体的反例路径，我们确认后再动手改。
+
+- title: 怀疑 AI 在拿假数据糊弄
+  text: |-
+    先别下结论说“变快了”或“改好了”。把测试条件说清楚：
+    1. 一共跑了多少次、最快最慢分别是多少、测试数据和真实线上情况有什么差别；
+    2. 排查一遍有没有因为缓存预热、跳过了关键分支、或者测错了指标导致数字虚高；
+    3. 拿出改动前后完全同条件对比的真实跑分和实际输出给我看。
+
+- title: 清理注释
+  text: |-
+    Take a look at every code comment in <my codebase | this section of the code>.
+
+    Categorise each comment as:
+
+    - Tautology: simply repeats what is already visible from the code
+    - Excuse: many comments allow the agent to get away with a hacky implementation, which then gets propagated through the code
+    - Stale: references code or implementation information that is no longer relevant
+    - Decision Record: documents an important, non-obvious decision about the code
+
+    For each comment, take this action:
+
+    - Tautology/Stale: delete the comment
+    - Excuse: delete the comment and file an issue to fix the hacky implementation
+    - Decision Record: move it into an ADR
+
+    Once this is done:
+
+    - Create a lint rule banning comments for <my codebase | this section of the code>
+    - Take a ratchet approach, assuming not all comments will be deleted this PR
+    - Create a /delete-comment skill in this repository so we can repeat this process later
+    - Estimate for me how many lines of code we'll shed by deleting all comments
+
+- title: 让 AI 彻底重构、提速或全面查漏
+  text: |-
+    不要给我“最小改动”的补丁，也别写一大篇纸上谈兵的计划。
+    帮我按这几个高标准彻底查改这个项目（哪几条适用就重点做哪几条）：
+    1. 在不破坏任何现有功能的前提下，删掉一半冗余代码；
+    2. 把核心路径的运行速度提升 100 倍（先实测出真正拖慢的原因）；
+    3. 把我们历史上修过的每一个 Bug，都补成自动测试（属性测试）；
+    4. 找出代码里所有默认依赖但没明说的隐藏前提，证明它们一定成立，或者直接跑出反例给我看。
+    如果有两三种不同改法，直接各写一个能跑的版本比一比，拿真实数据告诉我哪个最好；实验定不了的偏好问题再留给我选。
