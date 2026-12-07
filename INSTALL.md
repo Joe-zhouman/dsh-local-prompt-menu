@@ -6,7 +6,7 @@
 
 - 可用的 dsh 运行时：源码检出（`pnpm dsh …`）或安装版 DeepSeek Harness 桌面应用，Node 24.x
 - 机器能访问 github.com（从 git 安装，不经 npm registry）
-- 没有运行时依赖；宿主半区已把 schemastery 内联进产物，不需要另外安装 `@deepseek-ai/*`
+- 没有运行时依赖；宿主半区已把 schemastery 与 `js-yaml` 内联进产物，不需要另外安装 `@deepseek-ai/*`
 
 ## 桌面端（安装版应用）
 
@@ -73,7 +73,7 @@ pnpm remove dsh-local-prompt-menu && pnpm add "dsh-local-prompt-menu@file:/path/
 
 - 应用内插件面板 / 重新 `dsh plugin add` 同一地址，然后完全重启。
 - `file:` 依赖按上一节「删除再重装」。
-- 提示词存在 profile 配置里，升级不会动它们。
+- 从 0.1 升级：提示词原先在 profile 的 `cordis.patch.yml`（`config.prompts`）。0.2 读 `<DSH_HOME>/prompt-menu/prompts.yml`；文件不存在时旧配置仍作为回退显示，设置页保存一次即迁到文件，之后以文件为准（详见 README「从 0.1 升级」）。
 
 ## 卸载
 
@@ -81,7 +81,7 @@ pnpm remove dsh-local-prompt-menu && pnpm add "dsh-local-prompt-menu@file:/path/
 - web：`dsh plugin --profile web remove dsh-local-prompt-menu`，然后重启服务。
 - 手工安装的：从 profile `package.json` 的 `dependencies` 与 `dsh.profile.bundles` 删掉 `dsh-local-prompt-menu`，profile 目录跑 `pnpm install`。
 
-移除后按钮和设置分节一起消失。**已经存下的提示词仍留在 profile 的 `cordis.patch.yml` 里**（`- id: local-prompt-menu` 那一行），想彻底清掉就连那一段一起删。
+移除后按钮和设置分节一起消失。**提示词仍留在 `<DSH_HOME>/prompt-menu/prompts.yml`**，想连数据一起清掉就删这个文件（或整个 `prompt-menu` 目录）；patch 里只剩 `- id: local-prompt-menu` 两行，可一并删除。
 
 ## 常见问题
 
@@ -89,11 +89,13 @@ pnpm remove dsh-local-prompt-menu && pnpm add "dsh-local-prompt-menu@file:/path/
 
 **页面刷新后没变化。** 插件只在宿主启动时加载；web profile 要重启 `dsh web` 进程，桌面端要重开应用。
 
-**设置页出现「当前部署不允许在这里写配置」。** 当前 profile 的配置表单不可写（`writable !== true`），通常是该 profile 由宿主独占管理或补丁只读。改为直接手改 profile 的 `cordis.patch.yml`（格式见 README「配置」），再重启。
+**设置页显示「读取提示词失败」。** 浏览器半区拿不到 `GET /plugins/prompt-menu/prompts` 的应答：确认宿主已完全重启、profile 的 `node_modules/dsh-local-prompt-menu/lib/` 已是 0.2 产物、日志里没有该插件路由的注册错误；刷新页面后点「重试」。
 
-**保存后提示词丢了。** 保存是整表覆盖 `config.prompts`：两个页面同时编辑同一 profile 时，后保存的赢；手改 YAML 时如果缩进或字段名写错，整条配置解析失败，该条目会退回默认空表。改之前先备份 `cordis.patch.yml`。
+**保存后提示词丢了。** 保存是整表覆盖 `prompts.yml`：两处同时编辑时后保存的赢。保存失败时设置页会保留草稿并给出错误；文件在 `<DSH_HOME>/prompt-menu/prompts.yml`，可以直接查看。
 
-**手改 YAML 后提示词没生效。** 确认三件事：顶层是 `- id: local-prompt-menu` 且 `name: dsh-local-prompt-menu`；`config.prompts` 每项只有 `title` / `text`；改完重启了宿主。
+**手改 `prompts.yml` 后菜单没变化。** 菜单每次打开都会重读文件；如果仍是旧的，先确认改的是宿主实际使用的 `DSH_HOME`，再确认 YAML 能解析——解析失败时插件记一条警告并按空列表工作，不会让宿主加载失败。
+
+**数据文件写坏或想重置。** 文件是唯一真源：备份后删掉它即可回到空列表；旧 `config.prompts` 若还留在 patch 里，会重新作为回退显示。
 
 **插入位置不对或没插入。** 插入用的是打开浮层那一刻捕获的光标片段（带草稿版本号）；如果宿主判定草稿已经变化，会回退到当前选区再试一次，仍失败就不插入。此时把光标放好、重新点按钮即可。
 

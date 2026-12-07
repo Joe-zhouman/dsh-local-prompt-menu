@@ -2,26 +2,24 @@
  * Browser half of the local prompt-menu bundle: the composer tool-row button,
  * the searchable prompt popover, and the settings section that edits the list.
  *
- * The list is this entry's Config, read and written through `ctx.configForms`
- * under {@link ENTRY}; Loader owns persistence, so a save survives a reload
- * without any file handling here. Picking a prompt inserts its text through the
+ * The list lives in the Host's prompt file, so this half fetches it through the
+ * plugin route and posts the whole table back on save; nothing here reads or
+ * writes the profile patch. Picking a prompt inserts its text through the
  * session-scope `inputActions` face at the caret captured when the button was
- * pressed — a span carrying the draft revision, so an edit made while the
- * popover was open cannot be overwritten blindly.
+ * pressed — a span carrying the draft revision, so an edit made while the popover
+ * was open cannot be overwritten blindly.
  * @module dsh-local-prompt-menu/client
  */
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 import { Button, Input, MenuItemButton, MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives'
+import { createPromptState } from './client-state.mjs'
 
 /** Bundle id, as the loader handoff and the profile patch row name it. */
 const ID = 'dsh-local-prompt-menu'
 
 /** Locale namespace reserved for this bundle's copy. */
 const NS = 'prompt-menu'
-
-/** Profile entry whose Config form holds the prompt list. */
-const ENTRY = 'local-prompt-menu'
 
 /** Popover width in CSS pixels, clamped to the viewport at open time. */
 const POPOVER_WIDTH = 340
@@ -33,18 +31,21 @@ const VIEWPORT_MARGIN = 8
 const ZH = {
   trigger: '提示词',
   search: '搜索提示词',
-  emptyList: '还没有提示词。到 设置 → 提示词菜单 里添加。',
+  emptyList: '还没有提示词。到 设置 → 提示词菜单 里添加，或直接编辑 prompts.yml。',
   noMatch: '没有匹配的提示词',
   settingsNav: '提示词菜单',
   intro: '这里的提示词会出现在输入框左侧的按钮里；点选后插入到按下按钮前的光标位置。',
+  storage: '存储文件',
+  legacy: '当前列表来自旧配置，保存后会写入 prompts.yml，从此以文件为准。',
   add: '新增一条',
   remove: '删除',
   save: '保存',
   saving: '保存中…',
   saved: '已保存',
   failed: '保存失败，草稿已保留',
-  loading: '正在读取配置…',
-  locked: '当前部署不允许在这里写配置',
+  loading: '正在读取提示词…',
+  loadFailed: '读取提示词失败',
+  retry: '重试',
   title: '标题',
   text: '内容',
   titlePlaceholder: '标题（菜单里显示的名字）',
@@ -52,29 +53,18 @@ const ZH = {
   emptyText: '内容为空的行不会保存',
 }
 
-/** Stable empty list so an unready form never looks changed to React. */
+/** Stable empty list so an unready store never looks changed to React. */
 const EMPTY_PROMPTS = Object.freeze([])
 
 /**
- * Read the prompt array from one config-form snapshot.
- * @param snapshot - the bound form's snapshot.
- * @returns the prompts, or the shared empty list while the form is not ready.
+ * Subscribe one component to the shared prompt store.
+ * @param state - the store `createPromptState` returned.
+ * @returns the current snapshot.
  */
-function promptsOf(snapshot) {
-  if (snapshot.status !== 'ready') return EMPTY_PROMPTS
-  const list = snapshot.value?.prompts
-  return Array.isArray(list) ? list : EMPTY_PROMPTS
-}
-
-/**
- * Subscribe one component to the prompt list.
- * @param form - the bound config form.
- * @returns the current prompt array.
- */
-function usePrompts(form) {
+function usePromptSnapshot(state) {
   return React.useSyncExternalStore(
-    React.useCallback(listener => form.subscribe(listener), [form]),
-    React.useCallback(() => promptsOf(form.getSnapshot()), [form]),
+    React.useCallback(listener => state.subscribe(listener), [state]),
+    React.useCallback(() => state.getSnapshot(), [state]),
   )
 }
 
@@ -102,14 +92,15 @@ function promptLabel(prompt) {
 /**
  * Build the composer trigger and its popover.
  * @param ctx - the client root context, with `sessions` and `conversation` optional.
- * @param form - the bound config form holding the prompt list.
+ * @param state - the shared prompt store.
  * @returns the slot component for `conversation.input.left`.
  */
-function createTrigger(ctx, form) {
+function createTrigger(ctx, state) {
   return function PromptMenuTrigger(props) {
     const inputActions = props.inputActions
     const sessionId = props.sessionId
-    const prompts = usePrompts(form)
+    const snapshot = usePromptSnapshot(state)
+    const prompts = snapshot.status === 'error' ? EMPTY_PROMPTS : snapshot.rows
     const [open, setOpen] = React.useState(false)
     const [query, setQuery] = React.useState('')
     const [anchor, setAnchor] = React.useState(null)
@@ -147,7 +138,7 @@ function createTrigger(ctx, form) {
       if (applied) focusComposer()
     }, [close, focusComposer, inputActions])
 
-    /** Remember the caret, anchor the popover to the button, and open. */
+    /** Remember the caret, anchor the popover to the button, refresh the list, and open. */
     const openMenu = React.useCallback(() => {
       if (inputActions === undefined) return
       const button = buttonRef.current
@@ -157,7 +148,9 @@ function createTrigger(ctx, form) {
       setAnchor({ left: box.left, top: box.top })
       setQuery('')
       setOpen(true)
-    }, [inputActions])
+      // A prompt edited in an editor outside dsh shows up on the next open.
+      void state.refresh()
+    }, [inputActions, state])
 
     // Outside press, Escape, and viewport movement close the popover; it is
     // anchored to a rect captured at open time, so it must not survive a scroll.
@@ -291,27 +284,22 @@ function createTrigger(ctx, form) {
 }
 
 /**
- * Normalize one form section into editable rows.
- * @param value - the section value read from the form.
- * @returns the rows the editor starts from.
+ * Normalize one stored row into the editor's draft row.
+ * @param row - one prompt row.
+ * @returns the draft row.
  */
-function rowsOf(value) {
-  const list = value?.prompts
-  if (!Array.isArray(list)) return []
-  return list.map(prompt => ({ title: prompt.title ?? '', text: prompt.text ?? '' }))
+function draftOf(row) {
+  return { title: row.title ?? '', text: row.text ?? '' }
 }
 
 /**
  * Build the settings section editing the prompt list.
- * @param form - the bound config form holding the prompt list.
+ * @param state - the shared prompt store.
  * @returns the slot component for `settings.section`.
  */
-function createSettings(form) {
+function createSettings(state) {
   return function PromptMenuSettingsPage() {
-    const snapshot = React.useSyncExternalStore(
-      React.useCallback(listener => form.subscribe(listener), [form]),
-      React.useCallback(() => form.getSnapshot(), [form]),
-    )
+    const snapshot = usePromptSnapshot(state)
     const [rows, setRows] = React.useState([])
     const [dirty, setDirty] = React.useState(false)
     const [status, setStatus] = React.useState('idle')
@@ -320,7 +308,7 @@ function createSettings(form) {
     // replaced by a snapshot that moved underneath it.
     React.useEffect(() => {
       if (snapshot.status !== 'ready' || dirty) return
-      setRows(rowsOf(snapshot.value))
+      setRows(snapshot.rows.map(draftOf))
     }, [snapshot, dirty])
 
     const touch = () => {
@@ -341,35 +329,38 @@ function createSettings(form) {
     }
 
     const save = async () => {
-      if (snapshot.status !== 'ready' || snapshot.writable !== true) return
       const value = rows
         .map(row => ({ title: row.title.trim(), text: row.text }))
         .filter(row => row.text.trim() !== '')
       setStatus('saving')
-      let accepted = false
-      try {
-        accepted = await form.mutate([{ op: 'set', path: ['prompts'], value }], snapshot.revision)
-      } catch (_error) {
-        accepted = false
-      }
+      const accepted = await state.save(value)
       setStatus(accepted ? 'saved' : 'failed')
       if (accepted) setDirty(false)
     }
 
     const loading = snapshot.status === 'loading'
-    const locked = snapshot.status !== 'ready' || snapshot.writable !== true
+    const disabled = snapshot.status !== 'ready'
     const emptyText = rows.some(row => row.text.trim() === '')
+    const saving = status === 'saving'
 
     return React.createElement('section', { className: 'dsh-pm-settings' },
       React.createElement('p', { className: 'dsh-pm-hint' }, loading ? ZH.loading : ZH.intro),
-      locked && !loading ? React.createElement('p', { className: 'dsh-pm-warn' }, ZH.locked) : null,
+      snapshot.file !== '' ? React.createElement('p', { className: 'dsh-pm-hint' }, `${ZH.storage}：${snapshot.file}`) : null,
+      snapshot.error !== null
+        ? React.createElement('p', { className: 'dsh-pm-warn' },
+          `${ZH.loadFailed}：${snapshot.error}`,
+          React.createElement(Button, { variant: 'ghost', size: 'sm', onClick: () => { void state.refresh() } }, ZH.retry))
+        : null,
+      snapshot.source === 'config' && snapshot.status === 'ready'
+        ? React.createElement('p', { className: 'dsh-pm-note' }, ZH.legacy)
+        : null,
       rows.map((row, index) => React.createElement('div', { key: index, className: 'dsh-pm-edit' },
         React.createElement('input', {
           className: 'dsh-pm-title-input',
           value: row.title,
           placeholder: ZH.titlePlaceholder,
           'aria-label': ZH.title,
-          disabled: locked,
+          disabled,
           onChange: event => { edit(index, 'title', event.target.value) },
         }),
         React.createElement('textarea', {
@@ -378,24 +369,24 @@ function createSettings(form) {
           placeholder: ZH.textPlaceholder,
           'aria-label': ZH.text,
           rows: 4,
-          disabled: locked,
+          disabled,
           onChange: event => { edit(index, 'text', event.target.value) },
         }),
         React.createElement('div', { className: 'dsh-pm-row-actions' },
           React.createElement(Button, {
-            variant: 'ghost', size: 'sm', disabled: locked, onClick: () => { remove(index) },
+            variant: 'ghost', size: 'sm', disabled, onClick: () => { remove(index) },
           }, ZH.remove),
         ),
       )),
       React.createElement('div', { className: 'dsh-pm-actions' },
         React.createElement(Button, {
-          variant: 'outline', disabled: locked, onClick: add,
+          variant: 'outline', disabled, onClick: add,
         }, ZH.add),
         React.createElement(Button, {
           variant: 'primary',
-          disabled: locked || !dirty || status === 'saving' || emptyText,
+          disabled: disabled || !dirty || saving || emptyText,
           onClick: () => { void save() },
-        }, status === 'saving' ? ZH.saving : ZH.save),
+        }, saving ? ZH.saving : ZH.save),
       ),
       emptyText ? React.createElement('p', { className: 'dsh-pm-warn' }, ZH.emptyText) : null,
       status === 'saved' ? React.createElement('p', { className: 'dsh-pm-note' }, ZH.saved) : null,
@@ -418,7 +409,7 @@ const CSS = `
 .dsh-pm-empty{margin:0;padding:16px 12px;text-align:center;font-size:13px;line-height:1.5;color:var(--dsw-alias-label-tertiary)}
 .dsh-pm-title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsh-pm-settings{display:flex;flex-direction:column;gap:12px;max-width:760px}
-.dsh-pm-hint{margin:0;font-size:13px;line-height:1.6;color:var(--dsw-alias-label-secondary)}
+.dsh-pm-hint{margin:0;font-size:13px;line-height:1.6;color:var(--dsw-alias-label-secondary);word-break:break-all}
 .dsh-pm-edit{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--dsw-alias-line-secondary,rgba(127,127,127,.28));border-radius:12px}
 .dsh-pm-title-input,.dsh-pm-text-input{width:100%;box-sizing:border-box;font:inherit;font-size:13px;color:var(--dsw-alias-label-primary);background:transparent;border:1px solid var(--dsw-alias-line-secondary,rgba(127,127,127,.28));border-radius:8px;padding:6px 8px}
 .dsh-pm-text-input{resize:vertical;min-height:72px;line-height:1.55}
@@ -444,26 +435,27 @@ function installStyles() {
 }
 
 /** Services this browser half needs before it applies. */
-export const inject = ['slots', 'configForms', 'locale']
+export const inject = ['slots', 'locale']
 
 /**
  * Register the composer button and the settings section.
- * @param ctx - client root context, with `slots`, `configForms` and `locale` live.
+ * @param ctx - client root context, with `slots` and `locale` live.
  */
 export function apply(ctx) {
   ctx.effect(() => ctx.locale.register(NS, { zh: ZH }), `${ID}: dictionary`)
   ctx.effect(() => installStyles(), `${ID}: styles`)
-  const form = ctx.configForms.get(ENTRY)
+  const state = createPromptState()
+  void state.refresh()
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
     name: 'conversation.input.left',
     id: 'prompt-menu',
     order: 30,
     inject: sessionId => ({ sessionId }),
-  }, createTrigger(ctx, form)))
+  }, createTrigger(ctx, state)))
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section',
     id: 'prompt-menu',
     order: 26,
     label: () => ZH.settingsNav,
-  }, createSettings(form)))
+  }, createSettings(state)))
 }

@@ -12,14 +12,11 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const host = await import(pathToFileURL(join(root, 'lib/index.js')).href)
 assert.equal(host.name, 'dsh-local-prompt-menu')
 assert.equal(typeof host.apply, 'function')
-assert.equal(host.Config.dict.prompts.meta.volatile, true)
-// A volatile field parses into a stable reference; the wire form the browser
-// reads is the plain array behind it.
-assert.deepEqual(host.Config({}).prompts.get(), [])
-assert.deepEqual(
-  host.Config({ prompts: [{ title: 'x', text: 'y' }] }).prompts.get(),
-  [{ title: 'x', text: 'y' }],
-)
+assert.deepEqual(host.inject, ['webServer'])
+// The Config survives only as the pre-0.2 migration fallback: the prompt file
+// is the source of truth and the settings half no longer projects this schema.
+assert.deepEqual(host.Config({}).prompts, [])
+assert.deepEqual(host.Config({ prompts: [{ title: 'x', text: 'y' }] }).prompts, [{ title: 'x', text: 'y' }])
 
 const code = readFileSync(join(root, 'lib/client.js'), 'utf8')
 assert.ok(code.startsWith('window.__ModuleLoader__.load('), 'client artifact must be a loader factory')
@@ -47,24 +44,26 @@ const exported = registration.factory((specifier) => {
   if (specifier === '@deepseek-ai/dsh-client-ui-primitives') return primitives
   assert.fail(`unexpected module: ${specifier}`)
 })
-assert.deepEqual(exported.inject, ['slots', 'configForms', 'locale'])
+assert.deepEqual(exported.inject, ['slots', 'locale'])
 
-const form = {
-  getSnapshot: () => ({ status: 'ready', value: { prompts: [{ title: '审查', text: '请审查这段代码' }] }, revision: 3, writable: true }),
-  subscribe: () => () => {},
-  mutate: async () => true,
-}
+// The browser half now fetches the list instead of reading a config form.
+const originalFetch = globalThis.fetch
+globalThis.fetch = async () => ({
+  ok: true,
+  status: 200,
+  json: async () => ({ prompts: [{ title: '审查', text: '请审查这段代码' }], file: 'prompts.yml', source: 'file' }),
+})
 const registrations = []
 exported.apply({
   effect: factory => { factory() },
   locale: { register: () => {} },
-  configForms: { get: () => form },
   get: () => undefined,
   slots: {
     inject: (_name, factory) => { factory() },
     register: (options, component) => { registrations.push({ options, component }); return () => {} },
   },
 })
+globalThis.fetch = originalFetch
 assert.deepEqual(registrations.map(entry => entry.options.name), ['conversation.input.left', 'settings.section'])
 
 const trigger = registrations[0].component
